@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log Analyzer Dashboard</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        outfit: ['Outfit', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #09090b;
+            color: #fafafa;
+        }
+        /* Custom scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #18181b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3f3f46;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #52525b;
+        }
+        .glass-card {
+            background-color: rgba(24, 24, 27, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(63, 63, 70, 0.4);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+        .pulse-indicator {
+            box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+            animation: pulse 1.6s infinite;
+        }
+        @keyframes pulse {
+            0% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+            }
+            70% {
+                transform: scale(1);
+                box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+            }
+            100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+            }
+        }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen pb-12">
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-zinc-800 bg-zinc-950/70 backdrop-blur-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <span class="flex h-3 w-3 relative">
+                    <span class="pulse-indicator absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-3 w-3 bg-green-600"></span>
+                </span>
+                <h1 class="font-outfit text-xl font-bold tracking-tight bg-gradient-to-r from-teal-400 to-indigo-400 bg-clip-text text-transparent">
+                    Log Analyzer Dashboard
+                </h1>
+            </div>
+            <div class="text-sm text-zinc-400 font-medium">
+                Analysis complete in <span id="elapsed-time" class="text-teal-400 font-mono">0.000s</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-8">
+        
+        <!-- 4 Quick Stats Panel Grid -->
+        <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <!-- Stat 1: Volume Card -->
+            <div class="glass-card p-6 rounded-2xl flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-zinc-400 uppercase tracking-wider">Log Volume</span>
+                    <svg class="h-6 w-6 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                    </svg>
+                </div>
+                <div class="mt-4">
+                    <span id="stat-total-lines" class="text-4xl font-extrabold tracking-tight font-outfit text-white">0</span>
+                    <span class="text-sm font-medium text-zinc-400 block mt-1">lines parsed successfully</span>
+                </div>
+                <div class="mt-4 pt-4 border-t border-zinc-800 flex justify-between text-xs font-semibold">
+                    <span class="text-zinc-500">Total lines: <span id="stat-raw-lines" class="text-zinc-300">0</span></span>
+                    <span class="text-zinc-500">Blank lines: <span id="stat-blank-lines" class="text-zinc-300">0</span></span>
+                </div>
+            </div>
+
+            <!-- Stat 2: Success Rate -->
+            <div class="glass-card p-6 rounded-2xl flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-zinc-400 uppercase tracking-wider">Reliability Rate</span>
+                    <svg class="h-6 w-6 text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <div class="mt-4">
+                    <span id="stat-success-rate" class="text-4xl font-extrabold tracking-tight font-outfit text-green-400">0.0%</span>
+                    <span class="text-sm font-medium text-zinc-400 block mt-1">successful log lines</span>
+                </div>
+                <div class="mt-4 pt-4 border-t border-zinc-800 flex justify-between text-xs font-semibold">
+                    <span class="text-zinc-500">Malformed: <span id="stat-malformed-count" class="text-red-400">0</span></span>
+                    <span class="text-zinc-500">Stack traces: <span id="stat-traces-count" class="text-yellow-400">0</span></span>
+                </div>
+            </div>
+
+            <!-- Stat 3: Avg Response Time -->
+            <div class="glass-card p-6 rounded-2xl flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-zinc-400 uppercase tracking-wider">Avg Latency</span>
+                    <svg class="h-6 w-6 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <div class="mt-4">
+                    <span id="stat-avg-latency" class="text-4xl font-extrabold tracking-tight font-outfit text-white">0ms</span>
+                    <span class="text-sm font-medium text-zinc-400 block mt-1">mean request duration</span>
+                </div>
+                <div class="mt-4 pt-4 border-t border-zinc-800 flex justify-between text-xs font-semibold text-zinc-500">
+                    <span>p50: <span id="stat-p50" class="text-zinc-300">0ms</span></span>
+                    <span>p90: <span id="stat-p90" class="text-zinc-300">0ms</span></span>
+                    <span>p99: <span id="stat-p99" class="text-red-300">0ms</span></span>
+                </div>
+            </div>
+
+            <!-- Stat 4: Anomalies -->
+            <div class="glass-card p-6 rounded-2xl flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-zinc-400 uppercase tracking-wider">Format Anomalies</span>
+                    <svg class="h-6 w-6 text-yellow-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                </div>
+                <div class="mt-4">
+                    <span id="stat-anomalies-count" class="text-4xl font-extrabold tracking-tight font-outfit text-yellow-400">0</span>
+                    <span class="text-sm font-medium text-zinc-400 block mt-1">formatting drifts detected</span>
+                </div>
+                <div class="mt-4 pt-4 border-t border-zinc-800 flex justify-between text-xs font-semibold text-zinc-500">
+                    <span>JSON logs: <span id="stat-json-anoms" class="text-zinc-300">0</span></span>
+                    <span>Epoch timestamps: <span id="stat-epoch-anoms" class="text-zinc-300">0</span></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Visualization Charts Grid -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Chart 1: Status Distribution -->
+            <div class="glass-card p-6 rounded-2xl lg:col-span-1 flex flex-col justify-between">
+                <h3 class="font-outfit font-semibold text-lg text-white mb-4">HTTP Status Classes</h3>
+                <div class="relative flex items-center justify-center h-64">
+                    <canvas id="statusChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Chart 2: Top Slow Endpoints -->
+            <div class="glass-card p-6 rounded-2xl lg:col-span-2 flex flex-col justify-between">
+                <h3 class="font-outfit font-semibold text-lg text-white mb-4">Top 5 Slowest Endpoints (Avg Latency vs Max Latency)</h3>
+                <div class="relative h-64">
+                    <canvas id="perfChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- Chart 3: Anomaly Types Breakdown -->
+            <div class="glass-card p-6 rounded-2xl lg:col-span-2 flex flex-col justify-between">
+                <h3 class="font-outfit font-semibold text-lg text-white mb-4">Drift & Anomalies Analysis</h3>
+                <div class="relative h-64">
+                    <canvas id="anomChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Client IP / Methods List -->
+            <div class="glass-card p-6 rounded-2xl lg:col-span-1 flex flex-col">
+                <h3 class="font-outfit font-semibold text-lg text-white mb-4">Top 5 Client IPs</h3>
+                <div class="flex-grow flex flex-col justify-center">
+                    <ul id="top-ips-list" class="divide-y divide-zinc-800">
+                        <!-- Filled by JS -->
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- Interactive Explorer Tab Layout -->
+        <section class="glass-card rounded-2xl overflow-hidden">
+            <!-- Tabs Menu -->
+            <div class="flex border-b border-zinc-800 bg-zinc-900/50">
+                <button onclick="switchTab('logs-tab')" id="btn-logs-tab" class="px-6 py-4 font-outfit font-medium text-sm text-teal-400 border-b-2 border-teal-400 focus:outline-none transition-colors">
+                    Parsed Logs Browser <span id="badge-logs-count" class="ml-2 bg-zinc-800 text-zinc-300 text-xs px-2 py-0.5 rounded-full font-sans">0</span>
+                </button>
+                <button onclick="switchTab('anoms-tab')" id="btn-anoms-tab" class="px-6 py-4 font-outfit font-medium text-sm text-zinc-400 hover:text-zinc-200 border-b-2 border-transparent focus:outline-none transition-colors">
+                    Format Anomalies & Rejections <span id="badge-anoms-count" class="ml-2 bg-zinc-800 text-zinc-300 text-xs px-2 py-0.5 rounded-full font-sans">0</span>
+                </button>
+            </div>
+
+            <!-- Tab Content 1: Parsed Logs Browser -->
+            <div id="logs-tab" class="p-6 space-y-6">
+                <!-- Filters Header -->
+                <div class="flex flex-col md:flex-row md:items-center gap-4 justify-between">
+                    <!-- Search Input -->
+                    <div class="relative flex-grow max-w-md">
+                        <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <svg class="h-5 w-5 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                        </span>
+                        <input type="text" id="search-input" onkeyup="filterLogs()" placeholder="Search by Path, IP, Status, Method..." class="w-full pl-10 pr-4 py-2 bg-zinc-900 border border-zinc-800 rounded-xl text-sm placeholder-zinc-500 focus:outline-none focus:border-zinc-700 text-zinc-100 transition-colors">
+                    </div>
+                    <!-- Dropdown filters -->
+                    <div class="flex flex-wrap items-center gap-4">
+                        <select id="filter-method" onchange="filterLogs()" class="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-300 focus:outline-none focus:border-zinc-700">
+                            <option value="">All Methods</option>
+                            <option value="GET">GET</option>
+                            <option value="POST">POST</option>
+                            <option value="PUT">PUT</option>
+                            <option value="DELETE">DELETE</option>
+                            <option value="PATCH">PATCH</option>
+                            <option value="HEAD">HEAD</option>
+                        </select>
+
+                        <select id="filter-status" onchange="filterLogs()" class="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-300 focus:outline-none focus:border-zinc-700">
+                            <option value="">All Statuses</option>
+                            <option value="2xx">Success (2xx)</option>
+                            <option value="3xx">Redirect (3xx)</option>
+                            <option value="4xx">Client Err (4xx)</option>
+                            <option value="5xx">Server Err (5xx)</option>
+                            <option value="Missing">Missing (-)</option>
+                        </select>
+
+                        <select id="filter-anomaly" onchange="filterLogs()" class="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-300 focus:outline-none focus:border-zinc-700">
+                            <option value="">All Logs</option>
+                            <option value="anomaly">Anomalies Only</option>
+                            <option value="normal">Standard Only</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Table Viewport -->
+                <div class="overflow-x-auto rounded-xl border border-zinc-800">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-zinc-900/80 border-b border-zinc-800 text-xs font-bold uppercase tracking-wider text-zinc-400">
+                                <th class="px-6 py-4">Timestamp</th>
+                                <th class="px-6 py-4">Client IP</th>
+                                <th class="px-6 py-4">Method</th>
+                                <th class="px-6 py-4">Path</th>
+                                <th class="px-6 py-4 text-center">Status</th>
+                                <th class="px-6 py-4 text-right">Latency</th>
+                                <th class="px-6 py-4 text-center">Flags</th>
+                            </tr>
+                        </thead>
+                        <tbody id="logs-table-body" class="divide-y divide-zinc-800/50 text-sm font-medium text-zinc-300">
+                            <!-- Filled by JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination footer -->
+                <div class="flex items-center justify-between text-xs text-zinc-500 font-semibold pt-4">
+                    <span id="pagination-info">Showing 0-0 of 0 logs</span>
+                    <div class="flex space-x-2">
+                        <button onclick="changePage(-1)" id="btn-prev" class="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-200 transition-colors disabled:opacity-50" disabled>Previous</button>
+                        <button onclick="changePage(1)" id="btn-next" class="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-lg text-zinc-400 hover:text-zinc-200 transition-colors disabled:opacity-50" disabled>Next</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab Content 2: Format Anomalies & Rejections -->
+            <div id="anoms-tab" class="p-6 hidden space-y-8">
+                <!-- Malformed Line List -->
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-outfit font-semibold text-lg text-white">Malformed / Truncated Lines skipped (<span id="rejections-count" class="text-red-400">0</span>)</h4>
+                        <span class="text-xs font-medium text-zinc-500">First 20 samples shown</span>
+                    </div>
+                    <div class="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/30">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="bg-zinc-900 border-b border-zinc-800 text-xs font-bold uppercase text-zinc-500">
+                                    <th class="px-6 py-3 w-1/4">Rejection Reason</th>
+                                    <th class="px-6 py-3">Raw Log Content</th>
+                                </tr>
+                            </thead>
+                            <tbody id="rejections-table-body" class="divide-y divide-zinc-800 font-mono text-xs">
+                                <!-- Filled by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Stack Trace list -->
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-outfit font-semibold text-lg text-white">Detected Error Stack Traces (<span id="traces-count-alt" class="text-yellow-400">0</span>)</h4>
+                        <span class="text-xs font-medium text-zinc-500">Consolidated multi-line errors</span>
+                    </div>
+                    <div id="traces-container" class="space-y-4">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- JS Logic -->
+    <script>
+        let logsData = null;
+        let filteredLogs = [];
+        let currentPage = 1;
+        const pageSize = 50;
+
+        async function loadData() {
+            try {
+                const response = await fetch('/api/data');
+                logsData = await response.json();
+                
+                // Initialize text stats
+                document.getElementById('elapsed-time').innerText = logsData.summary.elapsed_time_seconds.toFixed(3) + 's';
+                document.getElementById('stat-total-lines').innerText = logsData.summary.successful_lines.toLocaleString();
+                document.getElementById('stat-raw-lines').innerText = logsData.summary.total_lines.toLocaleString();
+                document.getElementById('stat-blank-lines').innerText = logsData.summary.blank_lines_count.toLocaleString();
+                
+                const rate = (logsData.summary.successful_lines / logsData.summary.total_lines * 100) || 0;
+                document.getElementById('stat-success-rate').innerText = rate.toFixed(2) + '%';
+                document.getElementById('stat-malformed-count').innerText = logsData.summary.malformed_lines_count.toLocaleString();
+                document.getElementById('stat-traces-count').innerText = logsData.summary.stack_traces_count.toLocaleString();
+                document.getElementById('badge-logs-count').innerText = logsData.summary.successful_lines.toLocaleString();
+                
+                const anomCount = Object.values(logsData.anomalies.counts).reduce((a, b) => a + b, 0);
+                document.getElementById('stat-anomalies-count').innerText = anomCount.toLocaleString();
+                document.getElementById('stat-json-anoms').innerText = logsData.anomalies.counts.json_format.toLocaleString();
+                document.getElementById('stat-epoch-anoms').innerText = logsData.anomalies.counts.timestamp_epoch.toLocaleString();
+                document.getElementById('badge-anoms-count').innerText = (logsData.summary.malformed_lines_count + logsData.summary.stack_traces_count).toLocaleString();
+
+                // Latency stats
+                document.getElementById('stat-avg-latency').innerText = logsData.performance.avg_latency.toFixed(1) + 'ms';
+                document.getElementById('stat-p50').innerText = logsData.performance.p50_latency.toFixed(0) + 'ms';
+                document.getElementById('stat-p90').innerText = logsData.performance.p90_latency.toFixed(0) + 'ms';
+                document.getElementById('stat-p99').innerText = logsData.performance.p99_latency.toFixed(0) + 'ms';
+
+                // Rejections and Traces counts
+                document.getElementById('rejections-count').innerText = logsData.summary.malformed_lines_count.toLocaleString();
+                document.getElementById('traces-count-alt').innerText = logsData.summary.stack_traces_count.toLocaleString();
+
+                // Draw Charts
+                drawCharts();
+                
+                // Draw Lists
+                populateTopIps();
+                populateRejections();
+                populateStackTraces();
+
+                // Data browser array init
+                filteredLogs = [...logsData.parsed_logs];
+                renderTable();
+
+            } catch (err) {
+                console.error("Failed to load metrics data:", err);
+            }
+        }
+
+        function drawCharts() {
+            // 1. Status Doughnut Chart
+            const classes = logsData.traffic.status_classes;
+            const statusCtx = document.getElementById('statusChart').getContext('2d');
+            
+            const bgColors = {
+                '2xx': '#10b981', // green
+                '3xx': '#3b82f6', // blue
+                '4xx': '#f59e0b', // amber
+                '5xx': '#ef4444', // red
+                'Missing': '#71717a' // zinc
+            };
+
+            const labels = Object.keys(classes);
+            const data = Object.values(classes);
+            const colors = labels.map(l => bgColors[l] || '#8b5cf6');
+
+            new Chart(statusCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: colors,
+                        borderWidth: 0,
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: '#a1a1aa',
+                                font: { family: 'Inter', size: 11, weight: '600' },
+                                padding: 12
+                            }
+                        }
+                    }
+                }
+            });
+
+            // 2. Slow Endpoints Chart
+            const perfCtx = document.getElementById('perfChart').getContext('2d');
+            const slowEndpoints = logsData.performance.slow_endpoints.slice(0, 5);
+            
+            new Chart(perfCtx, {
+                type: 'bar',
+                data: {
+                    labels: slowEndpoints.map(x => x.path),
+                    datasets: [
+                        {
+                            label: 'Avg Latency (ms)',
+                            data: slowEndpoints.map(x => x.avg),
+                            backgroundColor: '#2dd4bf',
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'Max Latency (ms)',
+                            data: slowEndpoints.map(x => x.max),
+                            backgroundColor: '#6366f1',
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                color: '#71717a',
+                                font: { family: 'Inter', size: 10, weight: '500' }
+                            }
+                        },
+                        y: {
+                            grid: { color: '#27272a' },
+                            ticks: {
+                                color: '#71717a',
+                                font: { family: 'Inter', size: 10 }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            labels: { color: '#a1a1aa', font: { family: 'Inter', weight: '600' } }
+                        }
+                    }
+                }
+            });
+
+            // 3. Anomalies Analysis Chart
+            const anomCtx = document.getElementById('anomChart').getContext('2d');
+            const cnts = logsData.anomalies.counts;
+            
+            const anomLabels = [
+                'JSON format', 'Slash timestamps', 'Month-name ts', 'Epoch ts', 
+                'Duration in sec', 'Unitless latency', 'Missing status', 'Extra fields'
+            ];
+            const anomValues = [
+                cnts.json_format, cnts.timestamp_slash, cnts.timestamp_month_name, cnts.timestamp_epoch,
+                cnts.duration_seconds, cnts.duration_unitless, cnts.missing_status, cnts.extra_fields
+            ];
+
+            new Chart(anomCtx, {
+                type: 'bar',
+                data: {
+                    labels: anomLabels,
+                    datasets: [{
+                        label: 'Incidents Count',
+                        data: anomValues,
+                        backgroundColor: '#f59e0b',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            grid: { color: '#27272a' },
+                            ticks: { color: '#71717a', font: { family: 'Inter', size: 10 } }
+                        },
+                        y: {
+                            grid: { display: false },
+                            ticks: { color: '#a1a1aa', font: { family: 'Inter', size: 11, weight: '500' } }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        function populateTopIps() {
+            const list = document.getElementById('top-ips-list');
+            list.innerHTML = "";
+            const ips = logsData.traffic.top_ips.slice(0, 5);
+            
+            ips.forEach(([ip, count], index) => {
+                const li = document.createElement('li');
+                li.className = "py-3 flex items-center justify-between text-sm";
+                
+                li.innerHTML = `
+                    <div class="flex items-center space-x-3">
+                        <span class="w-6 h-6 rounded-full bg-zinc-800 flex items-center justify-center text-xs font-bold text-zinc-400">
+                            ${index + 1}
+                        </span>
+                        <span class="font-mono text-zinc-200">${ip}</span>
+                    </div>
+                    <span class="font-semibold text-zinc-400 font-outfit">${count.toLocaleString()} calls</span>
+                `;
+                list.appendChild(li);
+            });
+        }
+
+        function populateRejections() {
+            const tbody = document.getElementById('rejections-table-body');
+            tbody.innerHTML = "";
+            
+            if (logsData.samples.malformed.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="2" class="px-6 py-8 text-center text-zinc-500 font-sans">No malformed lines detected! Perfect data quality.</td></tr>`;
+                return;
+            }
+
+            logsData.samples.malformed.forEach(sample => {
+                const tr = document.createElement('tr');
+                tr.className = "border-b border-zinc-900 hover:bg-zinc-900/30 transition-colors";
+                
+                // Truncate raw content for cell
+                let disp = sample.raw;
+                if (disp.length > 100) {
+                    disp = disp.substring(0, 97) + "...";
+                }
+
+                tr.innerHTML = `
+                    <td class="px-6 py-3 font-semibold text-red-400 whitespace-nowrap">${sample.reason}</td>
+                    <td class="px-6 py-3 text-zinc-400 select-all" title="${sample.raw}">${disp}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function populateStackTraces() {
+            const container = document.getElementById('traces-container');
+            container.innerHTML = "";
+            
+            if (logsData.samples.stack_traces.length === 0) {
+                container.innerHTML = `<div class="p-6 text-center text-zinc-500 font-sans border border-zinc-800 rounded-xl bg-zinc-900/20">No application stack traces found in the log file.</div>`;
+                return;
+            }
+
+            logsData.samples.stack_traces.forEach((trace, idx) => {
+                const div = document.createElement('div');
+                div.className = "border border-zinc-800 rounded-xl overflow-hidden glass-card";
+                
+                // Extract first line of trace for heading
+                const heading = trace.split('\n')[0];
+
+                div.innerHTML = `
+                    <div class="bg-zinc-900/50 px-4 py-3 border-b border-zinc-800 flex justify-between items-center">
+                        <span class="font-outfit font-semibold text-sm text-yellow-400">${heading}</span>
+                        <button onclick="copyToClipboard(this)" data-trace="${encodeURIComponent(trace)}" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg border border-zinc-700 font-sans font-semibold text-zinc-300 transition-colors">
+                            Copy Trace
+                        </button>
+                    </div>
+                    <pre class="p-4 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-400 max-h-48 scrollbar">${trace}</pre>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function copyToClipboard(btn) {
+            const trace = decodeURIComponent(btn.getAttribute('data-trace'));
+            navigator.clipboard.writeText(trace).then(() => {
+                const orig = btn.innerText;
+                btn.innerText = "Copied!";
+                btn.className = btn.className.replace('bg-zinc-800', 'bg-green-900').replace('text-zinc-300', 'text-green-200');
+                setTimeout(() => {
+                    btn.innerText = orig;
+                    btn.className = btn.className.replace('bg-green-900', 'bg-zinc-800').replace('text-green-200', 'text-zinc-300');
+                }, 2000);
+            });
+        }
+
+        // --- Tabs Navigation ---
+        function switchTab(tabId) {
+            // Hide all tabs
+            document.getElementById('logs-tab').classList.add('hidden');
+            document.getElementById('anoms-tab').classList.add('hidden');
+            
+            // Inactivate buttons
+            document.getElementById('btn-logs-tab').className = "px-6 py-4 font-outfit font-medium text-sm text-zinc-400 hover:text-zinc-200 border-b-2 border-transparent focus:outline-none transition-colors";
+            document.getElementById('btn-anoms-tab').className = "px-6 py-4 font-outfit font-medium text-sm text-zinc-400 hover:text-zinc-200 border-b-2 border-transparent focus:outline-none transition-colors";
+
+            // Show active tab
+            document.getElementById(tabId).classList.remove('hidden');
+            
+            // Activate button
+            const activeBtn = document.getElementById('btn-' + tabId);
+            activeBtn.className = "px-6 py-4 font-outfit font-medium text-sm text-teal-400 border-b-2 border-teal-400 focus:outline-none transition-colors";
+        }
+
+        // --- Log Browser filtering and search ---
+        function filterLogs() {
+            if (!logsData) return;
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+            const methodFilter = document.getElementById('filter-method').value;
+            const statusFilter = document.getElementById('filter-status').value;
+            const anomalyFilter = document.getElementById('filter-anomaly').value;
+
+            filteredLogs = logsData.parsed_logs.filter(log => {
+                // Search query filter
+                if (query) {
+                    const matchesSearch = 
+                        log.path.toLowerCase().includes(query) ||
+                        log.ip.toLowerCase().includes(query) ||
+                        log.method.toLowerCase().includes(query) ||
+                        String(log.status).toLowerCase().includes(query);
+                    if (!matchesSearch) return false;
+                }
+
+                // Method filter
+                if (methodFilter && log.method !== methodFilter) return false;
+
+                // Status Filter
+                if (statusFilter) {
+                    if (statusFilter === "Missing" && log.status !== "Missing") return false;
+                    if (statusFilter !== "Missing") {
+                        const code = parseInt(log.status);
+                        if (isNaN(code)) return false;
+                        const charClass = statusFilter[0]; // '2', '3', '4', '5'
+                        if (String(code)[0] !== charClass) return false;
+                    }
+                }
+
+                // Anomaly Filter
+                if (anomalyFilter) {
+                    if (anomalyFilter === "anomaly" && !log.is_anomaly) return false;
+                    if (anomalyFilter === "normal" && log.is_anomaly) return false;
+                }
+
+                return true;
+            });
+
+            currentPage = 1;
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('logs-table-body');
+            tbody.innerHTML = "";
+
+            const total = filteredLogs.length;
+            const startIndex = (currentPage - 1) * pageSize;
+            const endIndex = Math.min(startIndex + pageSize, total);
+            
+            // Toggle pagination buttons state
+            document.getElementById('btn-prev').disabled = currentPage === 1;
+            document.getElementById('btn-next').disabled = endIndex >= total;
+
+            document.getElementById('pagination-info').innerText = total > 0 
+                ? `Showing ${startIndex + 1}-${endIndex} of ${total} logs` 
+                : "No matching logs found";
+
+            if (total === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-12 text-center text-zinc-500 font-medium">No records match the current filters.</td></tr>`;
+                return;
+            }
+
+            const pageItems = filteredLogs.slice(startIndex, endIndex);
+
+            pageItems.forEach(log => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-zinc-900/35 transition-colors border-b border-zinc-800/40";
+                
+                // Format status color tag
+                let statusTag = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-zinc-800 text-zinc-400">-</span>`;
+                if (log.status !== "Missing") {
+                    const code = parseInt(log.status);
+                    if (code >= 200 && code < 300) {
+                        statusTag = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-green-950 text-green-400 border border-green-800/50">${code}</span>`;
+                    } else if (code >= 300 && code < 400) {
+                        statusTag = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-blue-950 text-blue-400 border border-blue-800/50">${code}</span>`;
+                    } else if (code >= 400 && code < 500) {
+                        statusTag = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-amber-950 text-amber-400 border border-amber-800/50">${code}</span>`;
+                    } else if (code >= 500) {
+                        statusTag = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-red-950 text-red-400 border border-red-800/50">${code}</span>`;
+                    }
+                }
+
+                // Format flags tag
+                let flagsTag = "";
+                if (log.is_anomaly) {
+                    flagsTag += `<span class="inline-block bg-yellow-950 text-yellow-400 border border-yellow-800/40 text-[10px] font-bold px-2 py-0.5 rounded-full select-none" title="Anomalous Format / Drift Detected">DRIFT</span>`;
+                } else {
+                    flagsTag += `<span class="inline-block bg-zinc-900 text-zinc-500 text-[10px] font-bold px-2 py-0.5 rounded-full select-none">STD</span>`;
+                }
+
+                // Latency format
+                const durationDisp = log.duration !== "None" ? `${log.duration} ms` : "-";
+
+                // Format Date nicely
+                const dateClean = log.timestamp.replace("T", " ").replace("Z", " ");
+
+                tr.innerHTML = `
+                    <td class="px-6 py-3.5 font-mono text-xs text-zinc-400 whitespace-nowrap">${dateClean}</td>
+                    <td class="px-6 py-3.5 font-mono text-xs text-zinc-300">${log.ip}</td>
+                    <td class="px-6 py-3.5 whitespace-nowrap">
+                        <span class="font-outfit text-xs font-bold text-zinc-400">${log.method}</span>
+                    </td>
+                    <td class="px-6 py-3.5 font-mono text-xs text-zinc-200 select-all truncate max-w-xs" title="${log.path}">${log.path}</td>
+                    <td class="px-6 py-3.5 text-center">${statusTag}</td>
+                    <td class="px-6 py-3.5 text-right font-mono text-xs text-zinc-300 whitespace-nowrap">${durationDisp}</td>
+                    <td class="px-6 py-3.5 text-center">${flagsTag}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function changePage(dir) {
+            currentPage += dir;
+            renderTable();
+        }
+
+        window.onload = loadData;
+    </script>
+</body>
+</html>
