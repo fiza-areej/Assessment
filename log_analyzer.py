@@ -551,7 +551,7 @@ def print_cli_report(results, filepath):
     file_size_mb = os.path.getsize(filepath) / (1024 * 1024)
     
     print(f"\n{CLR_BOLD}{CLR_CYAN}{'='*80}")
-    print(f"📊 LOG ANALYSIS REPORT: {os.path.basename(filepath)}")
+    print(f" LOG ANALYSIS REPORT: {os.path.basename(filepath)}")
     print(f"{'='*80}{CLR_RESET}")
     
     # 1. Summary Card
@@ -597,7 +597,9 @@ def print_cli_report(results, filepath):
         print(sep)
         for endp in perf["slow_endpoints"][:5]:
             path_trunc = endp['path'] if len(endp['path']) <= col_widths[0] else endp['path'][:col_widths[0]-3] + "..."
-            print(f"| {path_trunc.ljust(col_widths[0])} | {str(endp['count']).rjust(col_widths[1])} | {f'{endp['avg']:.2f} ms'.rjust(col_widths[2])} | {f'{endp['max']:.2f} ms'.rjust(col_widths[3])} |")
+            avg_str = f"{endp['avg']:.2f} ms"
+            max_str = f"{endp['max']:.2f} ms"
+            print(f"| {path_trunc.ljust(col_widths[0])} | {str(endp['count']).rjust(col_widths[1])} | {avg_str.rjust(col_widths[2])} | {max_str.rjust(col_widths[3])} |")
         print(sep)
     else:
         print("  No latency data recorded.")
@@ -681,7 +683,7 @@ def start_server(stats, html_path, port=8000):
         try:
             socketserver.TCPServer.allow_reuse_address = True
             with socketserver.TCPServer(("", port), DashboardHandler) as httpd:
-                print(f"\n{CLR_GREEN}{CLR_BOLD}🚀 Dashboard Server started at http://localhost:{port}/{CLR_RESET}")
+                print(f"\n{CLR_GREEN}{CLR_BOLD} Dashboard Server started at http://localhost:{port}/{CLR_RESET}")
                 print(f"Press Ctrl+C to stop the server.")
                 
                 # Auto-open browser
